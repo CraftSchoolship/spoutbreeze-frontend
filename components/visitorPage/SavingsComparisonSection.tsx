@@ -1,10 +1,24 @@
 import React from "react";
+import {
+  BLUESCALE_PRO_MONTHLY,
+  PRO_MAX_PARALLEL_SESSIONS,
+  REFERENCE_CONFIG,
+  TRADITIONAL_RATE_PER_HOUR,
+  TRADITIONAL_USERS_PER_UNIT,
+  calcCosts,
+  fmtPct,
+  fmtUSD,
+} from "@/lib/savingsModel";
 
-const rows = [
-  { attendees: "500", traditional: "$5,200/mo", blueScale: "$200/mo", savings: "96%" },
-  { attendees: "2,000", traditional: "$20,200/mo", blueScale: "$200/mo", savings: "99%" },
-  { attendees: "8,000", traditional: "$80,200/mo", blueScale: "$200/mo", savings: "99.75%" },
-];
+const rows = [500, 2000, 8000].map((attendees) => {
+  const c = calcCosts({ ...REFERENCE_CONFIG, attendees });
+  return {
+    attendees: attendees.toLocaleString("en-US"),
+    traditional: `${fmtUSD(c.traditional)}/mo`,
+    blueScale: `${fmtUSD(c.blueScale)}/mo`,
+    savings: fmtPct(c.savingsPct),
+  };
+});
 
 const SavingsComparisonSection: React.FC = () => {
   return (
@@ -18,15 +32,16 @@ const SavingsComparisonSection: React.FC = () => {
             Cost comparison: BlueScale vs traditional webinar platforms
           </h2>
           <p className="text-lg text-slate-500 max-w-2xl mx-auto">
-            BlueScale bills only for moderators. Attendees watch free streams via YouTube or Twitch.
-            Traditional platforms charge per attendee.
+            BlueScale Pro is one flat monthly price. Attendees watch free streams via YouTube or Twitch.
+            Traditional infrastructure is billed for every attendee, every hour.
           </p>
         </div>
 
         <div className="overflow-x-auto rounded-2xl border border-slate-100 bg-white shadow-sm">
           <table className="w-full text-left">
             <caption className="caption-bottom px-6 py-4 text-sm text-slate-400 border-t border-slate-100">
-              Monthly cost by audience size (5 moderators, 4 events/month)
+              Monthly cost by audience size ({REFERENCE_CONFIG.moderators} moderators, {REFERENCE_CONFIG.hoursPerSession}h sessions,{" "}
+              {REFERENCE_CONFIG.sessionsPerMonth} sessions/month)
             </caption>
             <thead>
               <tr className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -50,7 +65,7 @@ const SavingsComparisonSection: React.FC = () => {
         </div>
 
         <p className="text-sm text-slate-400 text-center mt-6">
-          <strong className="text-slate-500">Formula —</strong> Traditional: ceil((attendees + moderators) / 20) × $50 × events. BlueScale: ceil(moderators / 20) × $50 × events.
+          <strong className="text-slate-500">Formula —</strong> Traditional: ceil((attendees + moderators) / {TRADITIONAL_USERS_PER_UNIT}) × ${TRADITIONAL_RATE_PER_HOUR.toFixed(2)}/h × hours × parallel sessions × sessions/month. BlueScale: Pro plan, {fmtUSD(BLUESCALE_PRO_MONTHLY)}/mo flat (up to {PRO_MAX_PARALLEL_SESSIONS} parallel sessions).
         </p>
       </div>
     </section>

@@ -4,6 +4,7 @@ import SavingsComparisonSection from "@/components/visitorPage/SavingsComparison
 import CompetitorComparisonSection from "@/components/visitorPage/CompetitorComparisonSection";
 import FAQSection, { faqs } from "@/components/visitorPage/FAQSection";
 import FooterSection from "@/components/visitorPage/FooterSection";
+import { BLUESCALE_PRO_MONTHLY, PRO_MAX_PARALLEL_SESSIONS } from "@/lib/savingsModel";
 
 const softwareApplicationJsonLd = {
     "@context": "https://schema.org",
@@ -16,9 +17,9 @@ const softwareApplicationJsonLd = {
         "BlueScale is a webinar and virtual-event platform with flat pricing: customers pay only for moderators while attendees watch free streams via YouTube or Twitch.",
     offers: {
         "@type": "Offer",
-        price: "50",
+        price: String(BLUESCALE_PRO_MONTHLY),
         priceCurrency: "USD",
-        description: "$50 per moderator block (per 20 moderators), unlimited attendees",
+        description: `Pro plan: $${BLUESCALE_PRO_MONTHLY}/month flat, up to ${PRO_MAX_PARALLEL_SESSIONS} parallel sessions, unlimited attendees via YouTube/Twitch`,
     },
     featureList: [
         "Flat pricing — pay per moderator, not per attendee",

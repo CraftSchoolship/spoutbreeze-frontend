@@ -1,15 +1,26 @@
 import React from "react";
+import {
+  BLUESCALE_PRO_MONTHLY,
+  PRO_MAX_PARALLEL_SESSIONS,
+  REFERENCE_CONFIG,
+  calcCosts,
+  fmtPct,
+  fmtUSD,
+} from "@/lib/savingsModel";
+
+const ref = (attendees: number) => calcCosts({ ...REFERENCE_CONFIG, attendees });
+const refConfigText = `${REFERENCE_CONFIG.moderators} moderators, ${REFERENCE_CONFIG.hoursPerSession}-hour sessions, ${REFERENCE_CONFIG.sessionsPerMonth} sessions a month`;
 
 export const faqs = [
   {
     question: "How is BlueScale's pricing different from Zoom Webinar or Livestorm?",
     answer:
-      "Traditional webinar platforms bill for every attendee. BlueScale bills only for moderators ($50 per block of 20 moderators) and streams to attendees for free via YouTube or Twitch. A 2,000-attendee webinar costs ~$20,200/mo on traditional tools versus ~$200/mo on BlueScale — about 99% less.",
+      `Traditional webinar infrastructure is billed for every attendee, every hour. BlueScale Pro is a flat ${fmtUSD(BLUESCALE_PRO_MONTHLY)}/month for up to ${PRO_MAX_PARALLEL_SESSIONS} parallel sessions and streams to attendees for free via YouTube or Twitch. A 2,000-attendee webinar (${refConfigText}) costs ~${fmtUSD(ref(2000).traditional)}/mo on traditional infrastructure versus ${fmtUSD(BLUESCALE_PRO_MONTHLY)}/mo on BlueScale — ${fmtPct(ref(2000).savingsPct)} less.`,
   },
   {
     question: "What does BlueScale cost for a 500, 2,000, or 8,000-attendee event?",
     answer:
-      "BlueScale is $200/month flat for up to 20 moderators regardless of audience size. Traditional platforms charge approximately $5,200/mo at 500 attendees, $20,200/mo at 2,000, and $80,200/mo at 8,000.",
+      `BlueScale Pro is ${fmtUSD(BLUESCALE_PRO_MONTHLY)}/month flat regardless of audience size or session length, with a 14-day free trial. With ${refConfigText}, traditional infrastructure costs approximately ${fmtUSD(ref(500).traditional)}/mo at 500 attendees, ${fmtUSD(ref(2000).traditional)}/mo at 2,000, and ${fmtUSD(ref(8000).traditional)}/mo at 8,000.`,
   },
   {
     question: "How does BlueScale stream to so many attendees cheaply?",

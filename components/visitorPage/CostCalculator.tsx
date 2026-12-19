@@ -1,48 +1,32 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import axios from "axios";
+import axiosInstance from "@/lib/axios";
+import {
+  BLUESCALE_PRO_MONTHLY,
+  PRO_MAX_PARALLEL_SESSIONS,
+  calcCosts,
+  fmtPct,
+  fmtUSD as fmt,
+  scaleTiers,
+  traditionalFormula,
+  type SavingsInputs,
+} from "@/lib/savingsModel";
 
-// ─── Cost model ───────────────────────────────────────────────────────────────
-// $50 per every 20 moderators, × parallel sessions running concurrently
-const UNIT_COST = 50;
-const UNIT_SIZE = 20;
+const ENTERPRISE_CONTACT = "mailto:contact@craftschoolship.com?subject=BlueScale%20Enterprise";
 
-function units(users: number) {
-  return Math.max(1, Math.ceil(users / UNIT_SIZE));
-}
+const BLUESCALE_FORMULA = `Pro plan, flat ${fmt(BLUESCALE_PRO_MONTHLY)}/mo — up to ${PRO_MAX_PARALLEL_SESSIONS} parallel sessions, unlimited hours`;
 
-function calcCosts(attendees: number, moderators: number, parallelSessions: number) {
-  const blueScale = units(moderators) * UNIT_COST * parallelSessions;
-  const traditional = units(attendees + moderators) * UNIT_COST * parallelSessions;
-  const savings = Math.max(0, traditional - blueScale);
-  const savingsPct = traditional > 0 ? Math.round((savings / traditional) * 100) : 0;
-  return { traditional, blueScale, savings, savingsPct };
-}
-
-function scaleTiers(attendees: number, moderators: number, parallelSessions: number) {
-  const levels = [
-    Math.max(20, Math.round(attendees * 0.25)),
-    attendees,
-    Math.min(20000, attendees * 4),
-  ];
-  return levels.map((a) => ({ attendees: a, ...calcCosts(a, moderators, parallelSessions) }));
-}
-
-function fmt(n: number) {
-  return n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+function escapeHtml(s: string) {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
 // ─── PDF report ───────────────────────────────────────────────────────────────
-function generateReportHTML(
-  name: string,
-  email: string,
-  attendees: number,
-  moderators: number,
-  hoursPerSession: number,
-  parallelSessions: number,
-) {
-  const costs = calcCosts(attendees, moderators, parallelSessions);
-  const tiers = scaleTiers(attendees, moderators, parallelSessions);
+function generateReportHTML(email: string, inputs: SavingsInputs) {
+  const { attendees, moderators, hoursPerSession, parallelSessions, sessionsPerMonth } = inputs;
+  const costs = calcCosts(inputs);
+  const tiers = scaleTiers(inputs);
   const date = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
 
   return `<!DOCTYPE html>
@@ -63,7 +47,7 @@ function generateReportHTML(
     .subtitle { font-size: 15px; color: #475569; margin-bottom: 32px; }
     .section { margin-bottom: 28px; }
     .section-title { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; margin-bottom: 12px; }
-    .params-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .params-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
     .param { background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 18px; }
     .param-label { font-size: 12px; color: #64748b; }
     .param-value { font-size: 20px; font-weight: 700; color: #0f172a; margin-top: 2px; }
@@ -103,22 +87,22 @@ function generateReportHTML(
       <div class="tagline">Scale your virtual events effortlessly</div>
     </div>
     <div class="meta">
-      <div><strong>Prepared for:</strong> ${name || email}</div>
-      <div>${email}</div>
+      <div><strong>Prepared for:</strong> ${escapeHtml(email)}</div>
       <div>${date}</div>
     </div>
   </div>
 
   <h1>Infrastructure Savings Report</h1>
-  <p class="subtitle">How BlueScale keeps your costs flat while traditional solutions scale up with every attendee</p>
+  <p class="subtitle">How BlueScale keeps your costs flat while traditional solutions scale up with every attendee and every hour</p>
 
   <div class="section">
     <div class="section-title">Your Configuration</div>
     <div class="params-grid">
-      <div class="param"><div class="param-label">Attendees per session</div><div class="param-value">${attendees.toLocaleString()}</div></div>
+      <div class="param"><div class="param-label">Attendees per session</div><div class="param-value">${attendees.toLocaleString("en-US")}</div></div>
       <div class="param"><div class="param-label">Moderators per session</div><div class="param-value">${moderators}</div></div>
       <div class="param"><div class="param-label">Hours per session</div><div class="param-value">${hoursPerSession}h</div></div>
       <div class="param"><div class="param-label">Parallel sessions</div><div class="param-value">${parallelSessions}</div></div>
+      <div class="param"><div class="param-label">Sessions per month</div><div class="param-value">${sessionsPerMonth}</div></div>
     </div>
   </div>
 
@@ -127,13 +111,13 @@ function generateReportHTML(
     <div class="formula-box">
       <div class="formula-row">
         <span style="font-weight:600;color:#ef4444;width:120px;flex-shrink:0">Traditional:</span>
-        <span style="font-family:monospace;font-size:12px;color:#475569">ceil((${attendees.toLocaleString()} + ${moderators}) / 20) x $50 x ${parallelSessions} sessions = <strong>${fmt(costs.traditional)}/mo</strong></span>
+        <span style="font-family:monospace;font-size:12px;color:#475569">${traditionalFormula(inputs)} = <strong>${fmt(costs.traditional)}/mo</strong></span>
       </div>
       <div class="formula-row">
         <span style="font-weight:600;color:#0d9488;width:120px;flex-shrink:0">BlueScale:</span>
-        <span style="font-family:monospace;font-size:12px;color:#475569">ceil(${moderators} / 20) x $50 x ${parallelSessions} sessions = <strong>${fmt(costs.blueScale)}/mo</strong></span>
+        <span style="font-family:monospace;font-size:12px;color:#475569">${BLUESCALE_FORMULA} = <strong>${fmt(costs.blueScale)}/mo</strong></span>
       </div>
-      <p style="font-size:12px;color:#64748b;margin-top:10px;">BlueScale only charges for moderators — attendees watch via free streaming platforms (YouTube/Twitch).</p>
+      <p style="font-size:12px;color:#64748b;margin-top:10px;">Traditional infrastructure is billed for every 20 users, every hour, every session. BlueScale Pro is one flat monthly price &mdash; attendees watch via free streaming platforms (YouTube/Twitch).</p>
     </div>
   </div>
 
@@ -141,10 +125,10 @@ function generateReportHTML(
     <div>
       <div style="font-size:13px;opacity:0.85;font-weight:500;">Your estimated monthly savings</div>
       <div class="savings-amount">${fmt(costs.savings)}</div>
-      <div style="font-size:14px;opacity:0.75;margin-top:4px">${fmt(costs.savings * 12)} per year &middot; ${costs.savingsPct}% cheaper</div>
+      <div style="font-size:14px;opacity:0.75;margin-top:4px">${fmt(costs.savings * 12)} per year &middot; ${fmtPct(costs.savingsPct)} cheaper</div>
     </div>
     <div class="savings-pct">
-      <div class="savings-pct-num">${costs.savingsPct}%</div>
+      <div class="savings-pct-num">${fmtPct(costs.savingsPct)}</div>
       <div style="font-size:12px;opacity:0.8;">cheaper</div>
     </div>
   </div>
@@ -158,15 +142,15 @@ function generateReportHTML(
         <th>BlueScale <span class="flat-badge">FLAT</span></th>
         <th>Saving</th>
       </tr>
-      ${tiers.map((t, i) => `
-      <tr ${i === 1 ? 'class="highlight-row"' : ''}>
-        <td>${t.attendees.toLocaleString()}${i === 1 ? " &larr; your setup" : ""}</td>
+      ${tiers.map((t) => `
+      <tr ${t.isCurrent ? 'class="highlight-row"' : ""}>
+        <td>${t.attendees.toLocaleString("en-US")}${t.isCurrent ? " &larr; your setup" : ""}</td>
         <td class="cost-red">${fmt(t.traditional)}/mo</td>
         <td class="cost-teal">${fmt(t.blueScale)}/mo</td>
         <td>${fmt(t.savings)}/mo</td>
       </tr>`).join("")}
     </table>
-    <p style="font-size:12px;color:#64748b;margin-top:8px;">BlueScale cost only moves when moderators cross a multiple of 20 &mdash; audience size never affects your bill.</p>
+    <p style="font-size:12px;color:#64748b;margin-top:8px;">BlueScale Pro stays at ${fmt(BLUESCALE_PRO_MONTHLY)}/mo for up to ${PRO_MAX_PARALLEL_SESSIONS} parallel sessions &mdash; audience size and session length never affect your bill.</p>
   </div>
 
   <div class="section">
@@ -175,8 +159,8 @@ function generateReportHTML(
       <tr><th style="width:20%">Dimension</th><th style="width:40%">Traditional</th><th style="width:40%">BlueScale</th></tr>
       <tr>
         <td><strong>Infrastructure</strong></td>
-        <td class="bad">Scales with every user. Each attendee adds CPU and memory pressure.</td>
-        <td class="good">Completely flat. Same server for 10 or 10,000 attendees. Cost doubles only after 20 more moderators.</td>
+        <td class="bad">Scales with every user and every hour. Each attendee adds CPU and memory pressure.</td>
+        <td class="good">Completely flat. Same price for 10 or 10,000 attendees, 1 hour or 8.</td>
       </tr>
       <tr>
         <td><strong>Setup time</strong></td>
@@ -194,20 +178,20 @@ function generateReportHTML(
   <div class="section">
     <div class="section-title">How It Works</div>
     <div class="benefits">
-      <div class="benefit"><span class="check">&#10003;</span> BBB runs with only ${moderators} moderator(s) &mdash; billed as ${units(moderators)} unit(s) of $50 regardless of audience size</div>
-      <div class="benefit"><span class="check">&#10003;</span> ${attendees.toLocaleString()} viewers watch via live stream (YouTube, Twitch or RTMP) &mdash; zero BBB load added</div>
+      <div class="benefit"><span class="check">&#10003;</span> Your ${moderators} moderator(s) host in BBB on the Pro plan &mdash; ${fmt(BLUESCALE_PRO_MONTHLY)}/mo flat, unlimited stream duration</div>
+      <div class="benefit"><span class="check">&#10003;</span> ${attendees.toLocaleString("en-US")} viewers watch via live stream (YouTube, Twitch or RTMP) &mdash; zero BBB load added</div>
       <div class="benefit"><span class="check">&#10003;</span> Chat messages from all viewers relay into BBB in real time &mdash; moderators see every question in one place</div>
       <div class="benefit"><span class="check">&#10003;</span> Moderator replies push back to the streaming platform within seconds &mdash; no manual copy-paste</div>
-      <div class="benefit"><span class="check">&#10003;</span> Cost only changes when moderators cross a multiple of 20 &mdash; audience size never affects your bill</div>
+      <div class="benefit"><span class="check">&#10003;</span> Run up to ${PRO_MAX_PARALLEL_SESSIONS} sessions in parallel on Pro; Enterprise covers more with custom pricing</div>
     </div>
   </div>
 
   <div class="cta-box">
     <div style="font-size:14px;color:#0369a1;font-weight:600;margin-bottom:6px;">Ready to start saving ${fmt(costs.savings * 12)} per year?</div>
-    <div style="font-size:13px;color:#0ea5e9;">Create your free account at bluescale.io</div>
+    <div style="font-size:13px;color:#0ea5e9;">Start your 14-day free trial at bluescale.craftschoolship.com</div>
   </div>
 
-  <div class="footer">Pricing: $50 per 20 users/session x parallel sessions. BlueScale counts only moderators; traditional solutions count all users. Free streaming via YouTube/Twitch.</div>
+  <div class="footer">Traditional: per 20 users per hour &times; hours &times; parallel sessions &times; sessions per month. BlueScale Pro: ${fmt(BLUESCALE_PRO_MONTHLY)}/mo flat, up to ${PRO_MAX_PARALLEL_SESSIONS} parallel sessions. Free streaming via YouTube/Twitch.</div>
 </body>
 </html>`;
 }
@@ -219,34 +203,49 @@ export default function CostCalculator() {
   const [moderators, setModerators] = useState(5);
   const [hoursPerSession, setHoursPerSession] = useState(2);
   const [parallelSessions, setParallelSessions] = useState(4);
+  const [sessionsPerMonth, setSessionsPerMonth] = useState(4);
 
   const [step, setStep] = useState<"calc" | "email" | "report">("calc");
-  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const costs = useMemo(
-    () => calcCosts(attendees, moderators, parallelSessions),
-    [attendees, moderators, parallelSessions],
+  const inputs = useMemo<SavingsInputs>(
+    () => ({ attendees, moderators, hoursPerSession, parallelSessions, sessionsPerMonth }),
+    [attendees, moderators, hoursPerSession, parallelSessions, sessionsPerMonth],
   );
-  const tiers = useMemo(
-    () => scaleTiers(attendees, moderators, parallelSessions),
-    [attendees, moderators, parallelSessions],
-  );
+  const costs = useMemo(() => calcCosts(inputs), [inputs]);
+  const tiers = useMemo(() => scaleTiers(inputs), [inputs]);
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.includes("@")) { setEmailError("Please enter a valid email address."); return; }
     setEmailError("");
     setSubmitting(true);
-    await new Promise((r) => setTimeout(r, 800));
+    try {
+      await axiosInstance.post("/api/leads/savings-report", {
+        email,
+        attendees,
+        moderators,
+        hours_per_session: hoursPerSession,
+        parallel_sessions: parallelSessions,
+        sessions_per_month: sessionsPerMonth,
+      });
+    } catch (err) {
+      if (axios.isAxiosError(err) && err.response?.status === 422) {
+        setEmailError("Please enter a valid email address.");
+        setSubmitting(false);
+        return;
+      }
+      // Any other failure (network, rate limit, server): still show the report
+      // rather than punishing the visitor for our backend being unavailable.
+    }
     setSubmitting(false);
     setStep("report");
   };
 
   const handleDownloadPDF = () => {
-    const html = generateReportHTML(name, email, attendees, moderators, hoursPerSession, parallelSessions);
+    const html = generateReportHTML(email, inputs);
     const win = window.open("", "_blank");
     if (!win) return;
     win.document.write(html);
@@ -270,35 +269,43 @@ export default function CostCalculator() {
             <span className="text-xs bg-teal-50 text-teal-600 border border-teal-100 rounded-full px-2 py-0.5 font-medium">Live</span>
           </div>
           <p className="text-xs text-slate-500 -mt-2">
-            BlueScale bills only for <strong className="text-teal-600">moderators</strong> — attendees watch free streams.
-            Traditional solutions bill for <strong className="text-red-400">every user</strong>.
+            BlueScale Pro is <strong className="text-teal-600">{fmt(BLUESCALE_PRO_MONTHLY)}/mo flat</strong> — attendees watch free streams.
+            Traditional infrastructure bills for <strong className="text-red-400">every user, every hour</strong>.
           </p>
 
           {/* Sliders */}
           <div className="grid grid-cols-2 gap-3">
             <SliderField label="Attendees / session" value={attendees} min={20} max={20000} step={20}
-              display={attendees >= 20000 ? "20k+" : attendees.toLocaleString()} onChange={setAttendees} />
+              display={attendees >= 20000 ? "20k+" : attendees.toLocaleString("en-US")} onChange={setAttendees} />
             <SliderField label="Moderators / session" value={moderators} min={1} max={100} step={1}
               display={String(moderators)} onChange={setModerators} />
             <SliderField label="Hours / session" value={hoursPerSession} min={1} max={8} step={0.5}
               display={`${hoursPerSession}h`} onChange={setHoursPerSession} />
-            <SliderField label="Parallel sessions" value={parallelSessions} min={1} max={20} step={1}
+            <SliderField label="Parallel sessions" value={parallelSessions} min={1} max={PRO_MAX_PARALLEL_SESSIONS} step={1}
               display={String(parallelSessions)} onChange={setParallelSessions} />
+            <div className="col-span-2">
+              <SliderField label="Sessions / month" value={sessionsPerMonth} min={1} max={30} step={1}
+                display={String(sessionsPerMonth)} onChange={setSessionsPerMonth} />
+            </div>
           </div>
+          <p className="text-xs text-slate-400 -mt-2">
+            More than {PRO_MAX_PARALLEL_SESSIONS} parallel sessions?{" "}
+            <a href={ENTERPRISE_CONTACT} className="text-sky-600 underline">Enterprise — talk to us</a>
+          </p>
 
           {/* Pricing formula strip */}
           <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 text-xs text-slate-500 leading-relaxed">
             <div className="flex gap-2 mb-1">
               <span className="font-semibold text-red-400 w-20 shrink-0">Traditional:</span>
               <span>
-                ceil(({attendees.toLocaleString()} + {moderators}) / 20) &times; $50 &times; {parallelSessions} =&nbsp;
+                {traditionalFormula(inputs)} =&nbsp;
                 <strong className="text-red-500">{fmt(costs.traditional)}/mo</strong>
               </span>
             </div>
             <div className="flex gap-2">
               <span className="font-semibold text-teal-600 w-20 shrink-0">BlueScale:</span>
               <span>
-                ceil({moderators} / 20) &times; $50 &times; {parallelSessions} =&nbsp;
+                {BLUESCALE_FORMULA} =&nbsp;
                 <strong className="text-teal-600">{fmt(costs.blueScale)}/mo</strong>
               </span>
             </div>
@@ -307,7 +314,7 @@ export default function CostCalculator() {
           {/* 3 differentiators */}
           <div className="flex flex-col gap-1.5">
             {[
-              { icon: "🖥️", label: "Infrastructure", bad: "Grows with every user", good: "Fixed regardless of audience" },
+              { icon: "🖥️", label: "Infrastructure", bad: "Grows with users & hours", good: "Flat monthly price" },
               { icon: "⚡", label: "Setup time",     bad: "Days of configuration",  good: "Live in minutes" },
               { icon: "💬", label: "Chat sync",      bad: "Manual juggling",         good: "Auto bidirectional sync" },
             ].map((d) => (
@@ -323,17 +330,25 @@ export default function CostCalculator() {
           </div>
 
           {/* Savings banner */}
-          <div className="bg-gradient-to-r from-sky-500 to-teal-500 rounded-2xl px-4 py-3 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-white/80 font-medium">Monthly savings</p>
-              <p className="text-xl font-extrabold text-white">{fmt(costs.savings)}</p>
-              <p className="text-xs text-white/70">{fmt(costs.savings * 12)} / year</p>
+          {costs.savings > 0 ? (
+            <div className="bg-gradient-to-r from-sky-500 to-teal-500 rounded-2xl px-4 py-3 flex items-center justify-between">
+              <div>
+                <p className="text-xs text-white/80 font-medium">Monthly savings</p>
+                <p className="text-xl font-extrabold text-white">{fmt(costs.savings)}</p>
+                <p className="text-xs text-white/70">{fmt(costs.savings * 12)} / year</p>
+              </div>
+              <div className="bg-white/20 rounded-xl px-3 py-2 text-center">
+                <p className="text-2xl font-extrabold text-white">{fmtPct(costs.savingsPct)}</p>
+                <p className="text-xs text-white/80">cheaper</p>
+              </div>
             </div>
-            <div className="bg-white/20 rounded-xl px-3 py-2 text-center">
-              <p className="text-2xl font-extrabold text-white">{costs.savingsPct}%</p>
-              <p className="text-xs text-white/80">cheaper</p>
+          ) : (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+              At this size traditional infrastructure costs about {fmt(costs.traditional)}/mo, under BlueScale Pro&apos;s{" "}
+              {fmt(BLUESCALE_PRO_MONTHLY)}. BlueScale pays off as your audience, hours or sessions grow — try the
+              14-day free trial.
             </div>
-          </div>
+          )}
 
           {/* CTA */}
           <button
@@ -344,7 +359,7 @@ export default function CostCalculator() {
             📄 Get My Free Savings Report
           </button>
           <p className="text-center text-xs text-slate-400 -mt-1">
-            Free streaming via YouTube / Twitch &middot; Cost doubles only past 20 mods
+            Free streaming via YouTube / Twitch &middot; 14-day free trial
           </p>
         </div>
       </div>
@@ -357,7 +372,7 @@ export default function CostCalculator() {
               style={{ background: "linear-gradient(135deg, #0ea5e9, #06b6d4)" }}>📊</div>
             <h2 className="text-xl font-bold text-slate-900">Your Savings Report is Ready</h2>
             <p className="text-sm text-slate-500 text-center">
-              Enter your details to receive a full PDF showing your{" "}
+              Enter your email to receive a full PDF showing your{" "}
               <strong className="text-teal-600">{fmt(costs.savings * 12)}/year</strong> potential savings.
             </p>
           </div>
@@ -370,11 +385,6 @@ export default function CostCalculator() {
 
           <form onSubmit={handleEmailSubmit} className="flex flex-col gap-3">
             <div>
-              <label className="text-xs font-semibold text-slate-600 mb-1 block">Your Name</label>
-              <input type="text" placeholder="Jane Smith" value={name} onChange={(e) => setName(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-100 transition-all" />
-            </div>
-            <div>
               <label className="text-xs font-semibold text-slate-600 mb-1 block">Work Email <span className="text-red-400">*</span></label>
               <input type="email" placeholder="you@company.com" value={email} required onChange={(e) => setEmail(e.target.value)}
                 className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-100 transition-all" />
@@ -386,7 +396,7 @@ export default function CostCalculator() {
               {submitting ? "Generating report..." : "📄 Generate My Report"}
             </button>
           </form>
-          <p className="text-xs text-slate-400 text-center mt-3">No spam. Report delivered instantly. Unsubscribe any time.</p>
+          <p className="text-xs text-slate-400 text-center mt-3">No spam. Unsubscribe any time.</p>
         </Modal>
       )}
 
@@ -399,7 +409,7 @@ export default function CostCalculator() {
                 style={{ background: "linear-gradient(135deg, #0ea5e9, #06b6d4)" }}>B</div>
               <div>
                 <p className="font-bold text-slate-900">BlueScale Savings Report</p>
-                <p className="text-xs text-slate-500">Prepared for {name || email}</p>
+                <p className="text-xs text-slate-500">Prepared for {email}</p>
               </div>
               <div className="ml-auto text-xs text-slate-400">
                 {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
@@ -414,7 +424,7 @@ export default function CostCalculator() {
                 <p className="text-sm opacity-70 mt-0.5">{fmt(costs.savings * 12)} per year</p>
               </div>
               <div className="bg-white/20 rounded-xl px-5 py-4 text-center">
-                <p className="text-4xl font-extrabold">{costs.savingsPct}%</p>
+                <p className="text-4xl font-extrabold">{fmtPct(costs.savingsPct)}</p>
                 <p className="text-xs opacity-80">cheaper</p>
               </div>
             </div>
@@ -424,11 +434,11 @@ export default function CostCalculator() {
               <p className="font-semibold text-slate-600 mb-1.5">Pricing formula</p>
               <div className="flex gap-2 mb-1">
                 <span className="font-semibold text-red-400 w-24 shrink-0">Traditional:</span>
-                <span>ceil(({attendees.toLocaleString()} + {moderators}) / 20) &times; $50 &times; {parallelSessions} sessions = <strong className="text-red-500">{fmt(costs.traditional)}/mo</strong></span>
+                <span>{traditionalFormula(inputs)} = <strong className="text-red-500">{fmt(costs.traditional)}/mo</strong></span>
               </div>
               <div className="flex gap-2">
                 <span className="font-semibold text-teal-600 w-24 shrink-0">BlueScale:</span>
-                <span>ceil({moderators} / 20) &times; $50 &times; {parallelSessions} sessions = <strong className="text-teal-600">{fmt(costs.blueScale)}/mo</strong></span>
+                <span>{BLUESCALE_FORMULA} = <strong className="text-teal-600">{fmt(costs.blueScale)}/mo</strong></span>
               </div>
             </div>
 
@@ -442,10 +452,10 @@ export default function CostCalculator() {
                   <span className="text-center text-teal-600">BlueScale</span>
                   <span className="text-center">Saving</span>
                 </div>
-                {tiers.map((t, i) => (
-                  <div key={i} className={`grid grid-cols-4 px-4 py-2.5 border-t text-xs ${i === 1 ? "bg-teal-50 border-teal-100 font-bold" : "border-slate-100"}`}>
-                    <span className={i === 1 ? "text-teal-700" : "text-slate-600"}>
-                      {t.attendees.toLocaleString()}{i === 1 ? " ★" : ""}
+                {tiers.map((t) => (
+                  <div key={t.attendees} className={`grid grid-cols-4 px-4 py-2.5 border-t text-xs ${t.isCurrent ? "bg-teal-50 border-teal-100 font-bold" : "border-slate-100"}`}>
+                    <span className={t.isCurrent ? "text-teal-700" : "text-slate-600"}>
+                      {t.attendees.toLocaleString("en-US")}{t.isCurrent ? " ★" : ""}
                     </span>
                     <span className="text-center text-red-500">{fmt(t.traditional)}/mo</span>
                     <span className="text-center text-teal-600">{fmt(t.blueScale)}/mo</span>
@@ -453,7 +463,7 @@ export default function CostCalculator() {
                   </div>
                 ))}
               </div>
-              <p className="text-xs text-slate-400 mt-1.5">★ Your current setup · BlueScale cost only rises when moderators cross a multiple of 20.</p>
+              <p className="text-xs text-slate-400 mt-1.5">★ Your current setup · BlueScale Pro stays at {fmt(BLUESCALE_PRO_MONTHLY)}/mo for up to {PRO_MAX_PARALLEL_SESSIONS} parallel sessions.</p>
             </div>
 
             {/* 3 differentiators */}
@@ -461,7 +471,7 @@ export default function CostCalculator() {
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">3 More Reasons BlueScale Wins</p>
               <div className="flex flex-col gap-2">
                 {[
-                  { icon: "🖥️", label: "Infrastructure", bad: "Every attendee adds server load — massive machines for large crowds", good: "Fixed cost. Attendees never touch BBB. Cost only doubles past 20 moderators." },
+                  { icon: "🖥️", label: "Infrastructure", bad: "Every attendee and every hour adds server cost — massive machines for large crowds", good: "Flat monthly price. Attendees never touch BBB, and session length doesn't matter." },
                   { icon: "⚡", label: "Setup time", bad: "Days of server provisioning, BBB tuning, load-balancer config", good: "Live in minutes — connect BBB, link streaming platform, done" },
                   { icon: "💬", label: "Chat sync", bad: "Moderators manually juggle BBB, streaming chat and multiple tabs", good: "Automatic bidirectional sync — viewer messages in BBB instantly, replies stream back" },
                 ].map((d) => (
@@ -477,12 +487,13 @@ export default function CostCalculator() {
             </div>
 
             {/* Config params */}
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
               {[
-                ["Attendees", attendees.toLocaleString()],
+                ["Attendees", attendees.toLocaleString("en-US")],
                 ["Moderators", String(moderators)],
                 ["Hours/session", `${hoursPerSession}h`],
-                ["Parallel sessions", String(parallelSessions)],
+                ["Parallel", String(parallelSessions)],
+                ["Sessions/mo", String(sessionsPerMonth)],
               ].map(([label, val]) => (
                 <div key={label} className="bg-slate-50 rounded-xl px-3 py-2.5 text-center border border-slate-100">
                   <p className="text-xs text-slate-400">{label}</p>
@@ -500,12 +511,12 @@ export default function CostCalculator() {
               <button onClick={handleSignUp}
                 className="flex-1 py-3 rounded-xl font-semibold text-sm text-white transition-all"
                 style={{ background: "linear-gradient(135deg, #0ea5e9 0%, #06b6d4 100%)", boxShadow: "0 4px 14px rgba(14,165,233,0.35)" }}>
-                🚀 Create Account &amp; Start Saving
+                🚀 Start 14-Day Free Trial
               </button>
             </div>
 
             <p className="text-xs text-center text-slate-400">
-              $50 per 20 users/session &times; parallel sessions &middot; Free streaming via YouTube/Twitch
+              BlueScale Pro {fmt(BLUESCALE_PRO_MONTHLY)}/mo flat &middot; up to {PRO_MAX_PARALLEL_SESSIONS} parallel sessions &middot; Free streaming via YouTube/Twitch
             </p>
           </div>
         </Modal>
