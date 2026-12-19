@@ -1,4 +1,5 @@
 import React from "react";
+import { BLUESCALE_PRO_MONTHLY, fmtUSD } from "@/lib/savingsModel";
 
 const competitors = [
   { platform: "Zoom Webinar", model: "Per attendee tier", cost: "~$690+/mo (1k tier)", cap: "Tiered" },
@@ -19,7 +20,7 @@ const CompetitorComparisonSection: React.FC = () => {
           </h2>
           <p className="text-lg text-slate-500 max-w-2xl mx-auto">
             Most webinar platforms charge per registrant or attendee, so your bill scales with your
-            success. BlueScale flips that: you pay a flat fee per moderator and your audience streams
+            success. BlueScale flips that: you pay one flat monthly price and your audience streams
             free via YouTube or Twitch. Here&apos;s how the math compares for a typical 2,000-attendee
             monthly webinar with 5 moderators.
           </p>
@@ -46,8 +47,8 @@ const CompetitorComparisonSection: React.FC = () => {
               ))}
               <tr className="border-t border-teal-100 bg-teal-50/60">
                 <td className="px-6 py-4 text-teal-700"><strong>BlueScale</strong></td>
-                <td className="px-6 py-4 text-teal-700"><strong>Per moderator (flat)</strong></td>
-                <td className="px-6 py-4 text-teal-600"><strong>$200/mo</strong></td>
+                <td className="px-6 py-4 text-teal-700"><strong>Flat monthly (Pro)</strong></td>
+                <td className="px-6 py-4 text-teal-600"><strong>{fmtUSD(BLUESCALE_PRO_MONTHLY)}/mo</strong></td>
                 <td className="px-6 py-4 text-teal-700"><strong>Unlimited via YouTube/Twitch</strong></td>
               </tr>
             </tbody>
